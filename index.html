@@ -82,7 +82,7 @@ const TREE_URL=`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH
 const RAW_BASE=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
 const $=id=>document.getElementById(id);
 let books=[], filter="all", pdfDoc=null, currentBook=null, currentPage=1, scale=1.15, renderToken=0;
-const coverCache=JSON.parse(localStorage.getItem("mirti_cover_cache")||"{}");
+const coverCache=JSON.parse(localStorage.getItem("mirti_cover_cache_v2")||"{}");
 const state={
   favorites:new Set(JSON.parse(localStorage.getItem("mirti_favorites")||"[]")),
   progress:JSON.parse(localStorage.getItem("mirti_progress")||"{}"),
@@ -175,7 +175,7 @@ async function loadCoverImages(items){
       if(cover)coverCache[b.id]="https://covers.openlibrary.org/b/id/"+cover+"-M.jpg";
      }
     }
-    if(coverCache[b.id])localStorage.setItem("mirti_cover_cache",JSON.stringify(coverCache));
+    if(coverCache[b.id])localStorage.setItem("mirti_cover_cache_v2",JSON.stringify(coverCache));
     else coverCache[b.id+"_none"]=true;
    }catch(_){/* Kapak servisleri geçici olarak erişilemezse tasarım kapağı kalır. */}
   }));
