@@ -56,7 +56,6 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
     <button class="tab" data-filter="recent">Son Okunanlar</button>
     <button class="tab" data-filter="favorites">Favorilerim</button>
     <button class="tab" data-filter="pdf">PDF</button>
-    <button class="tab" data-filter="epub">EPUB</button>
   </nav>
   <div class="sectionhead"><h2 id="sectionTitle">Kütüphanem</h2><span id="resultCount">Kitaplar yükleniyor</span></div>
   <section class="grid" id="bookGrid"><div class="loading"><div class="spinner"></div>Kitaplık hazırlanıyor...</div></section>
@@ -101,7 +100,7 @@ function titleAuthor(filename){
 }
 function normalize(path){
  const file=path.split("/").pop(), ext=file.split(".").pop().toLowerCase();
- if(!["pdf","epub"].includes(ext)) return null;
+ if(ext!=="pdf") return null;
  const {title,author}=titleAuthor(file);
  return {id:path,title,author,file,ext,url:RAW_BASE+path.split("/").map(encodeURIComponent).join("/")};
 }
@@ -123,7 +122,7 @@ function getFiltered(){
  let q=$("searchInput").value.trim().toLocaleLowerCase("tr-TR"), arr=books.filter(b=>(b.title+" "+b.author).toLocaleLowerCase("tr-TR").includes(q));
  if(filter==="favorites")arr=arr.filter(b=>state.favorites.has(b.id));
  if(filter==="recent")arr=arr.filter(b=>state.recent.includes(b.id)).sort((a,b)=>state.recent.indexOf(a.id)-state.recent.indexOf(b.id));
- if(filter==="pdf"||filter==="epub")arr=arr.filter(b=>b.ext===filter);
+ if(filter==="pdf")arr=arr.filter(b=>b.ext==="pdf");
  let sort=$("sortSelect").value;if(filter!=="recent")arr.sort((a,b)=>sort==="za"?b.title.localeCompare(a.title,"tr"):sort==="author"?a.author.localeCompare(b.author,"tr")||a.title.localeCompare(b.title,"tr"):a.title.localeCompare(b.title,"tr"));
  return arr;
 }
@@ -131,7 +130,7 @@ function render(){
  const arr=getFiltered(), grid=$("bookGrid");
  $("readCount").textContent=Object.keys(state.progress).length;$("favCount").textContent=state.favorites.size;
  $("resultCount").textContent=arr.length+" kitap";
- $("sectionTitle").textContent=({all:"Kütüphanem",recent:"Son Okunanlar",favorites:"Favorilerim",pdf:"PDF Kitaplar",epub:"EPUB Kitaplar"})[filter];
+ $("sectionTitle").textContent=({all:"Kütüphanem",recent:"Son Okunanlar",favorites:"Favorilerim",pdf:"PDF Kitaplar"})[filter];
  if(!arr.length){grid.innerHTML='<div class="empty">Bu bölümde gösterilecek kitap bulunamadı.</div>';return}
  grid.innerHTML=arr.map((b,i)=>{
   const p=state.progress[b.id], colors=palette[Math.abs(hash(b.id))%palette.length], pct=p&&p.total?Math.round(p.page/p.total*100):0;
@@ -170,7 +169,6 @@ async function renderPage(){
 }
 async function openBook(id){
  const b=books.find(x=>x.id===id);if(!b)return;
- if(b.ext!=="pdf"){window.open(b.url,"_blank","noopener");return}
  currentBook=b;currentPage=Math.max(1,(state.progress[id]?.page||1));scale=0;pdfDoc=null;
  $("reader").classList.add("open");$("readerTitle").textContent=b.title+" — "+b.author;$("readerBody").innerHTML='<div class="readerstatus"><div class="spinner"></div>PDF yükleniyor...</div>';
  state.recent=[id,...state.recent.filter(x=>x!==id)].slice(0,30);save();render();
