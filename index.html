@@ -93,7 +93,14 @@ function save(){localStorage.setItem("mirti_favorites",JSON.stringify([...state.
 function decodeName(s){return s.replace(/\.(pdf|epub)$/i,"").replace(/^\d+[_\-\s]*/,"").replace(/[_-]+/g," ").replace(/\s+/g," ").trim().replace(/\b\w/g,c=>c.toLocaleUpperCase("tr-TR"))}
 function titleAuthor(filename){
   let raw=decodeName(filename), bits=raw.split(" ");
-  const known=["william golding","jos saramago","jose saramago","anthony burgess","joseph conrad","sir arthur conan doyle","jack london","franz kafka","bernard shaw","stefan zweig","james joyce","carson mccullers","miguel de unamuno","john dos passos","katherine mansfield","julia donaldson"];
+  // "Kitap Adı CS 10228 — Yazar Adı" biçimindeki dosya adlarını tanı.
+  const separated=raw.split(/\\s+[—–-]\\s+/);
+  if(separated.length>=2){
+    const title=separated[0].replace(/\\s+CS\\s*\\d+$/i,"").trim();
+    const author=separated.slice(1).join(" — ").trim();
+    if(title&&author)return {title,author};
+  }
+  const known=["william golding","jos saramago","jose saramago","anthony burgess","joseph conrad","sir arthur conan doyle","jack london","franz kafka","bernard shaw","stefan zweig","james joyce","carson mccullers","miguel de unamuno","john dos passos","katherine mansfield","julia donaldson","tomas transtromer","tomas tranströmer"];
   const lower=raw.toLocaleLowerCase("tr-TR"); let author="";
   for(const a of known){if(lower.startsWith(a)){author=a.split(" ").map(x=>x[0].toLocaleUpperCase("tr-TR")+x.slice(1)).join(" ");raw=raw.slice(a.length).trim();break}}
   if(!author && bits.length>2){author=bits.slice(0,2).join(" ");raw=bits.slice(2).join(" ")}
