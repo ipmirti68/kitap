@@ -130,7 +130,6 @@ function normalize(path){
 async function loadBooks(){
  $("bookGrid").innerHTML='<div class="loading"><div class="spinner"></div>Kitap katalogları yükleniyor...</div>';
  try{
-  if(treeResult.status!=="fulfilled")throw treeResult.reason;
   const treeData=await fetch(TREE_URL,{headers:{"Accept":"application/vnd.github+json"}}).then(r=>{if(!r.ok)throw new Error("Mevcut katalog HTTP "+r.status);return r.json()});
   if(treeData.truncated)console.warn("GitHub ağaç listesi kesilmiş; dönen dosyalar gösteriliyor.");
   const scanned=(treeData.tree||[]).filter(x=>x.type==="blob"&&x.path.toLowerCase().startsWith("books/")).map(x=>normalize(x.path)).filter(Boolean);
