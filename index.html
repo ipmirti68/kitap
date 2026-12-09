@@ -92,6 +92,8 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
 const OWNER="kimbumuratyavuz", REPO="MyneBook-Turkish-Books", BRANCH="main";
 const TREE_URL=`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
 const RAW_BASE=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
+const ARCHIVE_CATALOG_URL="https://raw.githubusercontent.com/alpermercan/kitaplik/refs/heads/main/catalog.json";
+const YANDEX_PUBLIC_KEY="https://disk.yandex.ru/d/AI_j43EPGG2WaQ";
 const $=id=>document.getElementById(id);
 let books=[], filter="all", pdfDoc=null, epubBook=null, epubRendition=null, currentBook=null, currentPage=1, scale=1.15, renderToken=0;
 const coverCache=JSON.parse(localStorage.getItem("mirti_cover_cache_v3")||"{}");
@@ -128,27 +130,52 @@ function normalize(path){
  return {id:path,title,author,file,ext,url:RAW_BASE+path.split("/").map(encodeURIComponent).join("/")};
 }
 async function loadBooks(){
- $("bookGrid").innerHTML='<div class="loading"><div class="spinner"></div>Kitaplar GitHub arşivinden alınıyor...</div>';
+ $("bookGrid").innerHTML='<div class="loading"><div class="spinner"></div>Kitap katalogları yükleniyor...</div>';
  try{
-  const res=await fetch(TREE_URL,{headers:{"Accept":"application/vnd.github+json"}});
-  if(!res.ok) throw new Error("GitHub kitap listesi alınamadı (HTTP "+res.status+"). Biraz sonra yeniden deneyin.");
-  const data=await res.json();
-  if(data.truncated) console.warn("GitHub ağaç listesi kesilmiş; dönen dosyalar gösteriliyor.");
-  const scanned=(data.tree||[]).filter(x=>x.type==="blob" && x.path.toLowerCase().startsWith("books/")).map(x=>normalize(x.path)).filter(Boolean);
-  // Aynı kitap farklı dosya adları/klasörlerle gelmişse tek kayıt göster.
-  // Eşleşme anahtarı: katalog numarası temizlenmiş kitap adı + yazar.
+  const [treeResult,archiveResult]=await Promise.allSettled([
+   fetch(TREE_URL,{headers:{"Accept":"application/vnd.github+json"}}).then(r=>{if(!r.ok)throw new Error("Mevcut katalog HTTP "+r.status);return r.json()}),
+   fetch(ARCHIVE_CATALOG_URL,{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Yandex kataloğu HTTP "+r.status);return r.json()})
+  ]);
+  if(treeResult.status!=="fulfilled")throw treeResult.reason;
+  const treeData=treeResult.value;
+  if(treeData.truncated)console.warn("GitHub ağaç listesi kesilmiş; dönen dosyalar gösteriliyor.");
+  const scanned=(treeData.tree||[]).filter(x=>x.type==="blob"&&x.path.toLowerCase().startsWith("books/")).map(x=>normalize(x.path)).filter(Boolean);
   const unique=new Map();
-  for(const book of scanned){
+  const addUnique=book=>{
    const key=cleanMatchText(book.title)+"|"+cleanMatchText(book.author);
    const previous=unique.get(key);
-   // Aynı kitabın hem EPUB hem PDF kopyası varsa PDF sürümünü tut.
-   if(!previous || (previous.ext==="epub" && book.ext==="pdf"))unique.set(key,book);
-  }
+   if(!previous||((previous.ext==="epub")&&(book.ext==="pdf")))unique.set(key,book);
+  };
+  scanned.forEach(addUnique);
+  let archiveScanned=0,archiveAdded=0,archiveDuplicates=0;
+  if(archiveResult.status==="fulfilled"){
+   const archive=archiveResult.value;
+   for(const row of (archive.files||[])){
+    if(!Array.isArray(row)||!row[0])continue;
+    const path=String(row[0]),size=Number(row[1])||0;
+    if(!/\.pdf$/i.test(path))continue;
+    const parts=path.split("/").filter(Boolean);
+    if(parts.length<3)continue;
+    const author=parts[parts.length-2].normalize("NFC").trim();
+    const file=parts[parts.length-1].normalize("NFC");
+    let title=file.replace(/\.pdf$/i,"").normalize("NFC").trim();
+    const prefix=author+" - ";
+    if(title.toLocaleLowerCase("tr-TR").startsWith(prefix.toLocaleLowerCase("tr-TR")))title=title.slice(prefix.length).trim();
+    title=title.replace(/\s+\d{5,}$/,"").trim();
+    if(!title)continue;
+    archiveScanned++;
+    const book={id:"yandex:"+path,title,author,file,ext:"pdf",url:"",source:"yandex",path,size};
+    const key=cleanMatchText(title)+"|"+cleanMatchText(author);
+    if(unique.has(key)){archiveDuplicates++;continue}
+    unique.set(key,book);archiveAdded++;
+   }
+  }else console.warn("Yandex kitap kataloğu alınamadı:",archiveResult.reason);
   books=[...unique.values()];
-  console.info("MIRTI KİTAPLIK: "+scanned.length+" dosya tarandı, "+books.length+" benzersiz kitap gösteriliyor; "+(scanned.length-books.length)+" mükerrer kayıt ayıklandı.");
   books.sort((a,b)=>a.title.localeCompare(b.title,"tr"));
   $("totalCount").textContent=books.length.toLocaleString("tr-TR");
+  console.info("MIRTI KİTAPLIK: mevcut katalog "+scanned.length+"; Yandex katalog taranan "+archiveScanned+"; yeni eklenen "+archiveAdded+"; mükerrer atlanan "+archiveDuplicates+"; toplam "+books.length+".");
   render();
+  if(archiveResult.status!=="fulfilled")$("resultCount").textContent=books.length+" kitap · Yandex kaynağı yüklenemedi";
  }catch(e){$("bookGrid").innerHTML=`<div class="empty">Kitap listesi yüklenemedi.<br>${escapeHtml(e.message)}<br><br><button class="softbtn" onclick="location.reload()">Tekrar dene</button></div>`;$("resultCount").textContent="Bağlantı hatası"}
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -454,7 +481,18 @@ async function openBook(id){
   }
   if(!window.pdfjsLib)throw new Error("PDF görüntüleyici yüklenemedi. İnternet bağlantısını kontrol edin.");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  const task=pdfjsLib.getDocument({url:b.url,withCredentials:false});
+  let pdfUrl=b.url;
+  if(b.source==="yandex"){
+   $("readerBody").innerHTML='<div class="readerstatus"><div class="spinner"></div>Yandex Disk bağlantısı hazırlanıyor...</div>';
+   const downloadApi=new URL("https://cloud-api.yandex.net/v1/disk/public/resources/download");
+   downloadApi.searchParams.set("public_key",YANDEX_PUBLIC_KEY);
+   downloadApi.searchParams.set("path",b.path);
+   const linkResponse=await fetch(downloadApi.toString(),{referrerPolicy:"no-referrer"});
+   const linkData=await linkResponse.json().catch(()=>({}));
+   if(!linkResponse.ok||!linkData.href)throw new Error("Yandex indirme bağlantısı alınamadı (HTTP "+linkResponse.status+"). "+(linkData.message||linkData.error||""));
+   pdfUrl=linkData.href;
+  }
+  const task=pdfjsLib.getDocument({url:pdfUrl,withCredentials:false});
   pdfDoc=await task.promise;currentPage=Math.min(currentPage,pdfDoc.numPages);setPageUI();await renderPage();
  }catch(e){$("readerBody").classList.remove("epub-mode");$("readerBody").innerHTML='<div class="readerstatus">Kitap açılamadı.<br><small>'+escapeHtml((e&&e.name?e.name+": ":"")+(e&&e.message?e.message:String(e)))+'</small><br><br><button class="softbtn" onclick="document.getElementById(\'closeReader\').click()">Kütüphaneye dön</button></div>'}
 }
