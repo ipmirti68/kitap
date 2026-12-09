@@ -21,7 +21,7 @@ function existingIndex(){
 function duplicate(name,index){
  const s=clean(name.replace(/\.(pdf|epub)$/i,"")),a=[...new Set(s.split(" ").filter(x=>x.length>2))];if(a.length<3)return false;
  const candidates=new Set();for(const t of a)for(const other of index.get(t)||[])candidates.add(other.join(" "));
- for(const c of candidates){const b=c.split(" ");let n=0;for(const t of a)if(b.includes(t))n++;if(n>=3&&n/Math.max(a.length,b.length)>=.78)return true;}
+ for(const c of candidates){const b=c.split(" ");let n=0;for(const t of a)if(b.includes(t))n++;if(n>=3&&n/Math.min(a.length,b.length)>=.82)return true;}
  return false;
 }
 async function load(){
