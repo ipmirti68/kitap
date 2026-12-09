@@ -165,41 +165,99 @@ function render(){
  grid.querySelectorAll("[data-fav]").forEach(btn=>btn.addEventListener("click",e=>{e.stopPropagation();const id=btn.dataset.fav;state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id);save();render()}));
  loadCoverImages(arr);
 }
-async function loadCoverImages(items){
- const candidates=items.slice(0,60).filter(b=>!coverCache[b.id]&&!coverCache[b.id+"_none"]);
- for(let i=0;i<candidates.length;i+=4){
-  await Promise.all(candidates.slice(i,i+4).map(async b=>{
-   try{
-    const q=[b.title,b.author==="Yazar bilgisi yok"?"":b.author].filter(Boolean).join(" ");
-    const googleUrl="https://www.googleapis.com/books/v1/volumes?q="+encodeURIComponent("intitle:"+b.title+(b.author==="Yazar bilgisi yok"?"":" inauthor:"+b.author))+"&maxResults=5&printType=books";
-    const gr=await fetch(googleUrl);
-    if(gr.ok){
-     const gd=await gr.json();
-     const match=(gd.items||[]).map(x=>x.volumeInfo||{}).find(v=>v.imageLinks&&(v.imageLinks.thumbnail||v.imageLinks.smallThumbnail));
-     if(match){
-      coverCache[b.id]=(match.imageLinks.thumbnail||match.imageLinks.smallThumbnail).replace(/^http:/,"https:").replace("&edge=curl","");
-     }
-    }
-    if(!coverCache[b.id]){
-     const params=new URLSearchParams({title:b.title,author:b.author==="Yazar bilgisi yok"?"":b.author,limit:"5",fields:"cover_i"});
-     const response=await fetch("https://openlibrary.org/search.json?"+params.toString());
-     if(response.ok){
-      const data=await response.json(), cover=data.docs?.find(x=>x.cover_i)?.cover_i;
-      if(cover)coverCache[b.id]="https://covers.openlibrary.org/b/id/"+cover+"-M.jpg";
-     }
-    }
-    if(coverCache[b.id])localStorage.setItem("mirti_cover_cache_v2",JSON.stringify(coverCache));
-    else coverCache[b.id+"_none"]=true;
-   }catch(_){/* Kapak servisleri geçici olarak erişilemezse tasarım kapağı kalır. */}
-  }));
-  renderCoverImages(items);
+const coverPending=new Set();
+function cleanMatchText(value){
+ return String(value||"").toLocaleLowerCase("tr-TR")
+  .normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")
+  .replace(/ı/g,"i").replace(/[^a-z0-9]+/g," ").trim();
+}
+function coverTitleScore(wanted,found){
+ const a=cleanMatchText(wanted), b=cleanMatchText(found);
+ if(!a||!b)return 0;
+ if(a===b)return 1;
+ if(a.includes(b)||b.includes(a))return .82;
+ const aa=new Set(a.split(" ").filter(x=>x.length>1)), bb=new Set(b.split(" ").filter(x=>x.length>1));
+ if(!aa.size||!bb.size)return 0;
+ let common=0;aa.forEach(x=>{if(bb.has(x))common++});
+ return common/Math.max(aa.size,bb.size);
+}
+function coverAuthorScore(wanted,found){
+ if(!wanted||wanted==="Yazar bilgisi yok")return .5;
+ return coverTitleScore(wanted,Array.isArray(found)?found.join(" "):found);
+}
+function chooseGoogleCover(data,b){
+ const items=(data.items||[]).map(x=>x.volumeInfo||{}).map(v=>{
+  const title=coverTitleScore(b.title,v.title), author=coverAuthorScore(b.author,v.authors||[]);
+  const links=v.imageLinks||{};
+  const image=links.extraLarge||links.large||links.medium||links.thumbnail||links.smallThumbnail;
+  return {title,author,image,score:title*.78+author*.22};
+ }).filter(x=>x.image&&x.title>=.48).sort((a,b)=>b.score-a.score);
+ return items[0]?.image||"";
+}
+async function findBookCover(b){
+ const googleQueries=[
+  "intitle:"+b.title+(b.author==="Yazar bilgisi yok"?"":" inauthor:"+b.author),
+  "intitle:"+b.title
+ ];
+ for(const query of googleQueries){
+  try{
+   const url="https://www.googleapis.com/books/v1/volumes?q="+encodeURIComponent(query)+"&maxResults=10&printType=books";
+   const response=await fetch(url);
+   if(response.ok){
+    const image=chooseGoogleCover(await response.json(),b);
+    if(image)return image.replace(/^http:/,"https:").replace("&edge=curl","");
+   }
+  }catch(_){}
  }
- renderCoverImages(items);
+ try{
+  const params=new URLSearchParams({title:b.title,limit:"20",fields:"title,author_name,cover_i"});
+  if(b.author!=="Yazar bilgisi yok")params.set("author",b.author);
+  const response=await fetch("https://openlibrary.org/search.json?"+params.toString());
+  if(response.ok){
+   const data=await response.json();
+   const matches=(data.docs||[]).filter(x=>x.cover_i).map(x=>{
+    const title=coverTitleScore(b.title,x.title), author=coverAuthorScore(b.author,x.author_name||[]);
+    return {id:x.cover_i,score:title*.78+author*.22,title};
+   }).filter(x=>x.title>=.48).sort((a,b)=>b.score-a.score);
+   if(matches.length)return "https://covers.openlibrary.org/b/id/"+matches[0].id+"-L.jpg";
+  }
+ }catch(_){}
+ return "";
+}
+function saveCoverCache(){try{localStorage.setItem("mirti_cover_cache_v2",JSON.stringify(coverCache))}catch(_){}}
+async function loadCoverImages(items){
+ const now=Date.now(), retryAfter=7*24*60*60*1000;
+ const candidates=items.filter(b=>{
+  if(coverCache[b.id]||coverPending.has(b.id))return false;
+  const miss=Number(coverCache[b.id+"_miss"]||0);
+  return !miss||now-miss>retryAfter;
+ });
+ const worker=async b=>{
+  coverPending.add(b.id);
+  try{
+   const image=await findBookCover(b);
+   if(image)coverCache[b.id]=image;
+   else coverCache[b.id+"_miss"]=Date.now();
+   saveCoverCache();
+  }catch(_){coverCache[b.id+"_miss"]=Date.now();saveCoverCache()}
+  finally{coverPending.delete(b.id);renderCoverImages([b])}
+ };
+ for(let i=0;i<candidates.length;i+=4){
+  await Promise.all(candidates.slice(i,i+4).map(worker));
+ }
+}
+function attachCoverImage(card,b){
+ const img=document.createElement("img");
+ img.className="bookcover";img.alt=b.title+" kitap kapağı";img.loading="lazy";img.referrerPolicy="no-referrer";
+ img.onerror=()=>{
+  img.remove();delete coverCache[b.id];coverCache[b.id+"_miss"]=Date.now();saveCoverCache();
+ };
+ img.src=coverCache[b.id];card.prepend(img);
 }
 function renderCoverImages(items){
- items.slice(0,60).forEach(b=>{
+ items.forEach(b=>{
   const card=document.querySelector(`.cover[data-cover-id="${CSS.escape(b.id)}"]`);
-  if(card&&coverCache[b.id]&&!card.querySelector("img")){const img=document.createElement("img");img.className="bookcover";img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";img.src=coverCache[b.id];card.prepend(img);}
+  if(card&&coverCache[b.id]&&!card.querySelector("img"))attachCoverImage(card,b);
  });
 }
 function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h}
