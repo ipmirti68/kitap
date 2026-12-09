@@ -243,11 +243,17 @@ async function openBook(id){
    if(!epubResponse.ok)throw new Error("EPUB dosyası indirilemedi (HTTP "+epubResponse.status+").");
    const epubData=await epubResponse.arrayBuffer();
    if(epubData.byteLength<100)throw new Error("EPUB dosyası boş veya eksik.");
-   // EPUB arşivini açıkça EPUB biçiminde tanımla; bazı dosyalarda otomatik algılama başarısız olabiliyor.
-   epubBook=ePub(new Uint8Array(epubData),{openAs:"epub"});
-   // İçindekiler ve paket dosyası açılana kadar bekle.
-   await epubBook.opened;
-   await epubBook.ready;
+   // epub.js'e doğrudan ArrayBuffer ver ve açma biçimini açıkça belirt.
+   // Uint8Array bazı EPUB arşivlerinde açılma işleminin tamamlanmamasına neden olabiliyor.
+   epubBook=ePub({replacements:"blobUrl"});
+   await Promise.race([
+    epubBook.open(epubData,"binary"),
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("EPUB dosyası 30 saniyede çözülemedi. Dosya yapısı veya bağlantı kontrol edilmeli.")),30000))
+   ]);
+   await Promise.race([
+    epubBook.ready,
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("Kitabın içindekiler bölümü 30 saniyede hazırlanamadı.")),30000))
+   ]);
    $("readerBody").classList.add("epub-mode");
    $("readerBody").innerHTML='<div id="epub-reader"></div>';
    const epubElement=$("epub-reader");
@@ -259,7 +265,10 @@ async function openBook(id){
    epubRendition.themes.default({body:{background:"#ffffff",color:"#202735","font-family":"Georgia,serif","line-height":"1.7",padding:"0 18px"}});
    epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:0};save()}catch(_){}});
    epubRendition.on("rendered",()=>{$("pageCount").textContent="EPUB";});
-   await epubRendition.display();
+   await Promise.race([
+    epubRendition.display(),
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("İlk sayfa 30 saniyede görüntülenemedi.")),30000))
+   ]);
    const saved=state.progress[id]?.cfi;
    if(saved)await epubRendition.display(saved);
    return;
