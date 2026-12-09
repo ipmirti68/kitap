@@ -13,7 +13,7 @@
 body.light{--bg:#f4f1e9;--panel:#fff;--panel2:#f2eee4;--line:#ded8ca;--text:#202735;--muted:#687386;--gold:#a8792b;--gold2:#c08c36;--shadow:0 18px 45px #34302a18}
 button,input,select{font:inherit}button{cursor:pointer}
 .topbar{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,58px);border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:20}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:1.5px}.brandmark{width:39px;height:39px;border-radius:12px;background:linear-gradient(145deg,#f5d995,#b57b2c);display:grid;place-items:center;color:#152033;font-family:Georgia;font-size:22px;box-shadow:0 5px 18px #d6a74a40}.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:3px;margin-top:2px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:1.5px}.brandlogo{width:auto;height:43px;max-width:150px;object-fit:contain;border-radius:7px}.brandmark{width:39px;height:39px;border-radius:12px;background:linear-gradient(145deg,#f5d995,#b57b2c);display:grid;place-items:center;color:#152033;font-family:Georgia;font-size:22px;box-shadow:0 5px 18px #d6a74a40}.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:3px;margin-top:2px}
 .top-actions{display:flex;gap:9px}.iconbtn,.softbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:11px;padding:10px 13px}.iconbtn:hover,.softbtn:hover{border-color:var(--gold);color:var(--gold)}
 .hero{margin:30px auto 22px;width:min(1280px,92%);border:1px solid #9b793b55;border-radius:24px;padding:clamp(25px,4vw,48px);background:radial-gradient(ellipse at 80% 20%,#b98a3b33,transparent 42%),linear-gradient(115deg,#17263d,#101a2b 65%,#202b3a);position:relative;overflow:hidden;box-shadow:var(--shadow)}
 body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transparent 42%),linear-gradient(115deg,#eee3ca,#fffaf0 70%,#e9dfcc)}
@@ -33,7 +33,7 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><div class="brandmark">M</div><div>MIRTI KİTAPLIK<small>DİJİTAL KÜTÜPHANE</small></div></div>
+  <div class="brand"><img class="brandlogo" src="https://raw.githubusercontent.com/ipmirti68/kitap/refs/heads/main/logo.jpeg" alt="Mırtı Kitaplık"><div>MIRTI KİTAPLIK<small>DİJİTAL KÜTÜPHANE</small></div></div>
   <div class="top-actions"><button class="iconbtn" id="themeBtn" title="Tema değiştir">☼</button><button class="iconbtn" id="refreshBtn" title="Kitapları yenile">↻</button></div>
 </header>
 <section class="hero">
@@ -56,6 +56,7 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
     <button class="tab" data-filter="recent">Son Okunanlar</button>
     <button class="tab" data-filter="favorites">Favorilerim</button>
     <button class="tab" data-filter="pdf">PDF</button>
+    <button class="tab" data-filter="epub">EPUB</button>
   </nav>
   <div class="sectionhead"><h2 id="sectionTitle">Kütüphanem</h2><span id="resultCount">Kitaplar yükleniyor</span></div>
   <section class="grid" id="bookGrid"><div class="loading"><div class="spinner"></div>Kitaplık hazırlanıyor...</div></section>
@@ -74,6 +75,7 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
   <div class="readerbody" id="readerBody"><div class="readerstatus" id="readerStatus">Kitap yükleniyor...</div></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -81,7 +83,7 @@ const OWNER="kimbumuratyavuz", REPO="MyneBook-Turkish-Books", BRANCH="main";
 const TREE_URL=`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
 const RAW_BASE=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
 const $=id=>document.getElementById(id);
-let books=[], filter="all", pdfDoc=null, currentBook=null, currentPage=1, scale=1.15, renderToken=0;
+let books=[], filter="all", pdfDoc=null, epubBook=null, epubRendition=null, currentBook=null, currentPage=1, scale=1.15, renderToken=0;
 const coverCache=JSON.parse(localStorage.getItem("mirti_cover_cache_v2")||"{}");
 const state={
   favorites:new Set(JSON.parse(localStorage.getItem("mirti_favorites")||"[]")),
@@ -108,7 +110,7 @@ function titleAuthor(filename){
 }
 function normalize(path){
  const file=path.split("/").pop(), ext=file.split(".").pop().toLowerCase();
- if(ext!=="pdf") return null;
+ if(ext!=="pdf" && ext!=="epub") return null;
  const {title,author}=titleAuthor(file);
  return {id:path,title,author,file,ext,url:RAW_BASE+path.split("/").map(encodeURIComponent).join("/")};
 }
@@ -131,6 +133,7 @@ function getFiltered(){
  if(filter==="favorites")arr=arr.filter(b=>state.favorites.has(b.id));
  if(filter==="recent")arr=arr.filter(b=>state.recent.includes(b.id)).sort((a,b)=>state.recent.indexOf(a.id)-state.recent.indexOf(b.id));
  if(filter==="pdf")arr=arr.filter(b=>b.ext==="pdf");
+ if(filter==="epub")arr=arr.filter(b=>b.ext==="epub");
  let sort=$("sortSelect").value;if(filter!=="recent")arr.sort((a,b)=>sort==="za"?b.title.localeCompare(a.title,"tr"):sort==="author"?a.author.localeCompare(b.author,"tr")||a.title.localeCompare(b.title,"tr"):a.title.localeCompare(b.title,"tr"));
  return arr;
 }
@@ -138,7 +141,7 @@ function render(){
  const arr=getFiltered(), grid=$("bookGrid");
  $("readCount").textContent=Object.keys(state.progress).length;$("favCount").textContent=state.favorites.size;
  $("resultCount").textContent=arr.length+" kitap";
- $("sectionTitle").textContent=({all:"Kütüphanem",recent:"Son Okunanlar",favorites:"Favorilerim",pdf:"PDF Kitaplar"})[filter];
+ $("sectionTitle").textContent=({all:"Kütüphanem",recent:"Son Okunanlar",favorites:"Favorilerim",pdf:"PDF Kitaplar",epub:"EPUB Kitaplar"})[filter];
  if(!arr.length){grid.innerHTML='<div class="empty">Bu bölümde gösterilecek kitap bulunamadı.</div>';return}
  grid.innerHTML=arr.map((b,i)=>{
   const p=state.progress[b.id], colors=palette[Math.abs(hash(b.id))%palette.length], pct=p&&p.total?Math.round(p.page/p.total*100):0;
@@ -215,25 +218,35 @@ async function renderPage(){
 }
 async function openBook(id){
  const b=books.find(x=>x.id===id);if(!b)return;
- currentBook=b;currentPage=Math.max(1,(state.progress[id]?.page||1));scale=0;pdfDoc=null;
+ currentBook=b;currentPage=Math.max(1,(state.progress[id]?.page||1));scale=0;pdfDoc=null;epubBook=null;epubRendition=null;
  $("reader").classList.add("open");$("readerTitle").textContent=b.title+" — "+b.author;$("readerBody").innerHTML='<div class="readerstatus"><div class="spinner"></div>PDF yükleniyor...</div>';
  state.recent=[id,...state.recent.filter(x=>x!==id)].slice(0,30);save();render();
  try{
+  if(b.ext==="epub"){
+   if(!window.ePub)throw new Error("EPUB okuyucu yüklenemedi. İnternet bağlantısını kontrol edin.");
+   epubBook=ePub(b.url);
+   epubRendition=epubBook.renderTo($("readerBody"),{width:"100%",height:"100%",flow:"paginated",spread:"none",allowScriptedContent:false});
+   epubRendition.themes.default({body:{background:"#ffffff",color:"#202735","font-family":"Georgia,serif","line-height":"1.7",padding:"0 18px"}});
+   epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:1};save()}catch(_){}});
+   await epubRendition.display();
+   try{await epubBook.ready;const saved=state.progress[id]?.cfi;if(saved)await epubRendition.display(saved);}catch(_){}
+   return;
+  }
   if(!window.pdfjsLib)throw new Error("PDF görüntüleyici yüklenemedi. İnternet bağlantısını kontrol edin.");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const task=pdfjsLib.getDocument({url:b.url,withCredentials:false});
   pdfDoc=await task.promise;currentPage=Math.min(currentPage,pdfDoc.numPages);setPageUI();await renderPage();
  }catch(e){$("readerBody").innerHTML='<div class="readerstatus">Bu kitap açılamadı.<br>'+escapeHtml(e.message)+'<br><br><a style="color:#f2cf82" href="'+b.url+'" target="_blank" rel="noopener">PDF dosyasını yeni sekmede aç</a></div>'}
 }
-$("closeReader").addEventListener("click",()=>{$("reader").classList.remove("open");pdfDoc=null;currentBook=null;render()});
-$("prevPage").addEventListener("click",()=>{if(currentPage>1){currentPage--;renderPage()}});
-$("nextPage").addEventListener("click",()=>{if(pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}});
-$("zoomIn").addEventListener("click",()=>{if(scale===0)scale=1.15;else scale=Math.min(3,scale+.15);renderPage()});
-$("zoomOut").addEventListener("click",()=>{if(scale===0)scale=1.0;else scale=Math.max(.55,scale-.15);renderPage()});
-$("fitBtn").addEventListener("click",()=>{scale=0;renderPage()});
+$("closeReader").addEventListener("click",()=>{$("reader").classList.remove("open");if(epubRendition){try{epubRendition.destroy()}catch(_){}epubRendition=null;epubBook=null;}pdfDoc=null;currentBook=null;save();render()});
+$("prevPage").addEventListener("click",()=>{if(epubRendition){epubRendition.prev();return}if(currentPage>1){currentPage--;renderPage()}});
+$("nextPage").addEventListener("click",()=>{if(epubRendition){epubRendition.next();return}if(pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}});
+$("zoomIn").addEventListener("click",()=>{if(epubRendition){epubRendition.themes.fontSize("larger");return}if(scale===0)scale=1.15;else scale=Math.min(3,scale+.15);renderPage()});
+$("zoomOut").addEventListener("click",()=>{if(epubRendition){epubRendition.themes.fontSize("smaller");return}if(scale===0)scale=1.0;else scale=Math.max(.55,scale-.15);renderPage()});
+$("fitBtn").addEventListener("click",()=>{if(epubRendition){epubRendition.themes.fontSize("100%");return}scale=0;renderPage()});
 $("fullBtn").addEventListener("click",()=>{const el=$("reader");if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()});
-document.addEventListener("keydown",e=>{if(!$("reader").classList.contains("open"))return;if(e.key==="Escape")$("reader").classList.remove("open");if(e.key==="ArrowLeft"&&currentPage>1){currentPage--;renderPage()}if(e.key==="ArrowRight"&&pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}});
-window.addEventListener("resize",()=>{if(pdfDoc&&scale===0)renderPage()});
+document.addEventListener("keydown",e=>{if(!$("reader").classList.contains("open"))return;if(e.key==="Escape")$("reader").classList.remove("open");if(e.key==="ArrowLeft"){if(epubRendition)epubRendition.prev();else if(currentPage>1){currentPage--;renderPage()}}if(e.key==="ArrowRight"){if(epubRendition)epubRendition.next();else if(pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}}});
+window.addEventListener("resize",()=>{if(epubRendition){try{epubRendition.resize()}catch(_){}}else if(pdfDoc&&scale===0)renderPage()});
 loadBooks();
 })();
 </script>
