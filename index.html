@@ -224,10 +224,11 @@ async function openBook(id){
  try{
   if(b.ext==="epub"){
    if(!window.ePub)throw new Error("EPUB okuyucu yüklenemedi. İnternet bağlantısını kontrol edin.");
+   $("readerBody").innerHTML="";
    epubBook=ePub(b.url);
    epubRendition=epubBook.renderTo($("readerBody"),{width:"100%",height:"100%",flow:"paginated",spread:"none",allowScriptedContent:false});
    epubRendition.themes.default({body:{background:"#ffffff",color:"#202735","font-family":"Georgia,serif","line-height":"1.7",padding:"0 18px"}});
-   epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:1};save()}catch(_){}});
+   epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:0};save()}catch(_){}});
    await epubRendition.display();
    try{await epubBook.ready;const saved=state.progress[id]?.cfi;if(saved)await epubRendition.display(saved);}catch(_){}
    return;
@@ -236,7 +237,7 @@ async function openBook(id){
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const task=pdfjsLib.getDocument({url:b.url,withCredentials:false});
   pdfDoc=await task.promise;currentPage=Math.min(currentPage,pdfDoc.numPages);setPageUI();await renderPage();
- }catch(e){$("readerBody").innerHTML='<div class="readerstatus">Bu kitap açılamadı.<br>'+escapeHtml(e.message)+'<br><br><a style="color:#f2cf82" href="'+b.url+'" target="_blank" rel="noopener">PDF dosyasını yeni sekmede aç</a></div>'}
+ }catch(e){$("readerBody").innerHTML='<div class="readerstatus">Bu kitap açılamadı.<br>'+escapeHtml(e.message)+'<br><br><a style="color:#f2cf82" href="'+b.url+'" target="_blank" rel="noopener">Dosyayı yeni sekmede aç</a></div>'}
 }
 $("closeReader").addEventListener("click",()=>{$("reader").classList.remove("open");if(epubRendition){try{epubRendition.destroy()}catch(_){}epubRendition=null;epubBook=null;}pdfDoc=null;currentBook=null;save();render()});
 $("prevPage").addEventListener("click",()=>{if(epubRendition){epubRendition.prev();return}if(currentPage>1){currentPage--;renderPage()}});
@@ -245,7 +246,7 @@ $("zoomIn").addEventListener("click",()=>{if(epubRendition){epubRendition.themes
 $("zoomOut").addEventListener("click",()=>{if(epubRendition){epubRendition.themes.fontSize("smaller");return}if(scale===0)scale=1.0;else scale=Math.max(.55,scale-.15);renderPage()});
 $("fitBtn").addEventListener("click",()=>{if(epubRendition){epubRendition.themes.fontSize("100%");return}scale=0;renderPage()});
 $("fullBtn").addEventListener("click",()=>{const el=$("reader");if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()});
-document.addEventListener("keydown",e=>{if(!$("reader").classList.contains("open"))return;if(e.key==="Escape")$("reader").classList.remove("open");if(e.key==="ArrowLeft"){if(epubRendition)epubRendition.prev();else if(currentPage>1){currentPage--;renderPage()}}if(e.key==="ArrowRight"){if(epubRendition)epubRendition.next();else if(pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}}});
+document.addEventListener("keydown",e=>{if(!$("reader").classList.contains("open"))return;if(e.key==="Escape")$("closeReader").click();if(e.key==="ArrowLeft"){if(epubRendition)epubRendition.prev();else if(currentPage>1){currentPage--;renderPage()}}if(e.key==="ArrowRight"){if(epubRendition)epubRendition.next();else if(pdfDoc&&currentPage<pdfDoc.numPages){currentPage++;renderPage()}}});
 window.addEventListener("resize",()=>{if(epubRendition){try{epubRendition.resize()}catch(_){}}else if(pdfDoc&&scale===0)renderPage()});
 loadBooks();
 })();
