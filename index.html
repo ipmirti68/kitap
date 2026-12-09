@@ -27,7 +27,7 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
 .fav{position:absolute;right:9px;top:9px;border:0;background:#101827bb;color:white;border-radius:50%;width:31px;height:31px;font-size:16px;z-index:2}.fav.on{color:#ffd16b}
 .empty{padding:45px 15px;text-align:center;border:1px dashed var(--line);border-radius:18px;color:var(--muted);grid-column:1/-1}.loading{padding:40px;text-align:center;color:var(--muted)}.spinner{width:25px;height:25px;border:2px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}@keyframes spin{to{transform:rotate(360deg)}}
 .notice{font-size:11px;color:var(--muted);line-height:1.6;margin-top:25px;border-top:1px solid var(--line);padding-top:17px}
-.reader{position:fixed;inset:0;background:#070c14;z-index:50;display:none;flex-direction:column}.reader.open{display:flex}.readerbar{height:62px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid #ffffff20;background:#111c2e;color:#f5f5f5;gap:8px}.readername{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}.readercontrols{display:flex;align-items:center;gap:7px}.reader button{border:1px solid #ffffff25;background:#1b2a40;color:#f5f5f5;border-radius:8px;padding:8px 11px}.reader button:hover{border-color:var(--gold)}.reader button:disabled{opacity:.35;cursor:not-allowed}.pagecount{font-size:12px;color:#c1cad7;min-width:75px;text-align:center}.readerbody{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:18px;background:#252a32}.readerbody.epub-mode{display:block;overflow:hidden;padding:0;background:#fff}.readerbody.epub-mode #epub-reader{width:100%;max-width:1000px;height:100%;min-height:100%;margin:0 auto;background:#fff}.pdfpage{background:white;box-shadow:0 4px 22px #0008;margin:0 auto 18px;max-width:100%}.readerstatus{color:#d0d8e3;text-align:center;padding:30px}
+.reader{position:fixed;inset:0;background:#070c14;z-index:50;display:none;flex-direction:column}.reader.open{display:flex}.readerbar{height:62px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid #ffffff20;background:#111c2e;color:#f5f5f5;gap:8px}.readername{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}.readercontrols{display:flex;align-items:center;gap:7px}.reader button{border:1px solid #ffffff25;background:#1b2a40;color:#f5f5f5;border-radius:8px;padding:8px 11px}.reader button:hover{border-color:var(--gold)}.reader button:disabled{opacity:.35;cursor:not-allowed}.pagecount{font-size:12px;color:#c1cad7;min-width:75px;text-align:center}.readerbody{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:18px;background:#252a32}.readerbody.epub-mode{display:block;overflow:hidden;padding:0;background:#fff;min-height:0}.readerbody.epub-mode #epub-reader{width:100%;max-width:1000px;height:calc(100vh - 62px);min-height:320px;margin:0 auto;background:#fff}.pdfpage{background:white;box-shadow:0 4px 22px #0008;margin:0 auto 18px;max-width:100%}.readerstatus{color:#d0d8e3;text-align:center;padding:30px}
 @media(max-width:650px){.topbar{height:62px}.hero{margin-top:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.cover{height:225px}.cover .title{font-size:17px}.readerbar{height:auto;min-height:58px;flex-wrap:wrap}.readername{max-width:55vw}.readercontrols{gap:4px}.reader button{padding:7px 9px}.pagecount{min-width:55px}.hero:after{right:-40px}.stats{gap:18px}}
 </style>
 </head>
@@ -229,11 +229,19 @@ async function openBook(id){
    if(!window.ePub)throw new Error("EPUB okuyucu yüklenemedi. İnternet bağlantısını kontrol edin.");
    $("readerBody").classList.add("epub-mode");
    $("readerBody").innerHTML='<div id="epub-reader"></div>';
-   epubBook=ePub(b.url,{openAs:"epub"});
-   epubRendition=epubBook.renderTo("epub-reader",{width:"100%",height:"100%",flow:"paginated",spread:"none",allowScriptedContent:false});
+   $("pageCount").textContent="Dosya alınıyor...";
+   const epubResponse=await fetch(b.url,{cache:"no-cache"});
+   if(!epubResponse.ok)throw new Error("EPUB dosyası indirilemedi (HTTP "+epubResponse.status+").");
+   const epubData=await epubResponse.arrayBuffer();
+   if(epubData.byteLength<100)throw new Error("EPUB dosyası boş veya eksik.");
+   epubBook=ePub(epubData);
+   await epubBook.ready;
+   const epubElement=$("epub-reader");
+   const epubHeight=Math.max(320,window.innerHeight-62);
+   epubRendition=epubBook.renderTo(epubElement,{width:"100%",height:epubHeight,flow:"paginated",spread:"none",allowScriptedContent:false});
    epubRendition.themes.default({body:{background:"#ffffff",color:"#202735","font-family":"Georgia,serif","line-height":"1.7",padding:"0 18px"}});
    epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:0};save()}catch(_){}});
-   await epubBook.ready;
+   epubRendition.on("rendered",()=>{$("pageCount").textContent="EPUB";});
    await epubRendition.display();
    const saved=state.progress[id]?.cfi;
    if(saved)await epubRendition.display(saved);
