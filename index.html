@@ -106,9 +106,9 @@ function decodeName(s){return s.replace(/\.(pdf|epub)$/i,"").replace(/^\d+[_\-\s
 function titleAuthor(filename){
   let raw=decodeName(filename), bits=raw.split(" ");
   // "Kitap Adı CS 10228 — Yazar Adı" biçimindeki dosya adlarını tanı.
-  const separated=raw.split(/\\s+[—–-]\\s+/);
+  const separated=raw.split(/\s+[—–-]\s+/);
   if(separated.length>=2){
-    const title=separated[0].replace(/\\s+CS\\s*\\d+$/i,"").trim();
+    const title=separated[0].replace(/\s+CS\s*\d+$/i,"").trim();
     const author=separated.slice(1).join(" — ").trim();
     if(title&&author)return {title,author};
   }
@@ -168,7 +168,7 @@ function render(){
 const coverPending=new Set();
 function cleanMatchText(value){
  return String(value||"").toLocaleLowerCase("tr-TR")
-  .normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
   .replace(/ı/g,"i").replace(/[^a-z0-9]+/g," ").trim();
 }
 function coverTitleScore(wanted,found){
@@ -195,7 +195,7 @@ function chooseGoogleCover(data,b){
  return items[0]?.image||"";
 }
 function coverQueryVariants(b){
- const title=String(b.title||"").replace(/\\bCS\\s*\\d+\\b/gi," ").replace(/[|_]+/g," ").replace(/\\s+/g," ").trim();
+ const title=String(b.title||"").replace(/\bCS\s*\d+\b/gi," ").replace(/[|_]+/g," ").replace(/\s+/g," ").trim();
  const author=b.author&&b.author!=="Yazar bilgisi yok"?b.author:"";
  const variants=[];
  if(title)variants.push(title);
