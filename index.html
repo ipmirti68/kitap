@@ -367,7 +367,8 @@ async function openBook(id){
    $("pageCount").textContent="Hazırlanıyor…";
    const epubResponse=await fetch(b.url,{cache:"no-cache"});
    if(!epubResponse.ok)throw new Error("EPUB dosyası indirilemedi (HTTP "+epubResponse.status+").");
-   const epubData=await epubResponse.arrayBuffer();\n   window.__mirtiEpubBytes=epubData.byteLength;
+   const epubData=await epubResponse.arrayBuffer();
+   window.__mirtiEpubBytes=epubData.byteLength;
    if(epubData.byteLength<100)throw new Error("EPUB dosyası boş veya eksik.");
    // epub.js'e doğrudan ArrayBuffer ver ve açma biçimini açıkça belirt.
    // Uint8Array bazı EPUB arşivlerinde açılma işleminin tamamlanmamasına neden olabiliyor.
