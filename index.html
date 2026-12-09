@@ -234,11 +234,17 @@ async function openBook(id){
    if(!epubResponse.ok)throw new Error("EPUB dosyası indirilemedi (HTTP "+epubResponse.status+").");
    const epubData=await epubResponse.arrayBuffer();
    if(epubData.byteLength<100)throw new Error("EPUB dosyası boş veya eksik.");
-   epubBook=ePub(epubData);
+   // EPUB arşivini açıkça EPUB biçiminde tanımla; bazı dosyalarda otomatik algılama başarısız olabiliyor.
+   epubBook=ePub(new Uint8Array(epubData),{openAs:"epub"});
+   // İçindekiler ve paket dosyası açılana kadar bekle.
+   await epubBook.opened;
    await epubBook.ready;
    const epubElement=$("epub-reader");
-   const epubHeight=Math.max(320,window.innerHeight-62);
-   epubRendition=epubBook.renderTo(epubElement,{width:"100%",height:epubHeight,flow:"paginated",spread:"none",allowScriptedContent:false});
+   epubElement.style.width="100%";
+   epubElement.style.height=Math.max(320,window.innerHeight-80)+"px";
+   epubElement.style.minHeight="320px";
+   const epubHeight=Math.max(320,window.innerHeight-80);
+   epubRendition=epubBook.renderTo(epubElement,{width:"100%",height:epubHeight,flow:"paginated",spread:"none",manager:"default",allowScriptedContent:false});
    epubRendition.themes.default({body:{background:"#ffffff",color:"#202735","font-family":"Georgia,serif","line-height":"1.7",padding:"0 18px"}});
    epubRendition.on("relocated",location=>{const d=location?.start?.displayed;$("pageCount").textContent=d?`${d.page} / ${d.total}`:"EPUB";$("prevPage").disabled=!!location?.atStart;$("nextPage").disabled=!!location?.atEnd;try{if(location?.start?.cfi)state.progress[id]={cfi:location.start.cfi,page:1,total:0};save()}catch(_){}});
    epubRendition.on("rendered",()=>{$("pageCount").textContent="EPUB";});
