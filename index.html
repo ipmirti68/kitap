@@ -251,7 +251,7 @@ async function openBook(id){
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const task=pdfjsLib.getDocument({url:b.url,withCredentials:false});
   pdfDoc=await task.promise;currentPage=Math.min(currentPage,pdfDoc.numPages);setPageUI();await renderPage();
- }catch(e){$("readerBody").classList.remove("epub-mode");$("readerBody").innerHTML='<div class="readerstatus">Bu kitap açılamadı.<br><small>'+escapeHtml((e&&e.name?e.name+": ":"")+(e&&e.message?e.message:String(e)))+'</small><br><br><a style="color:#f2cf82" href="'+b.url+'" target="_blank" rel="noopener">Dosyayı yeni sekmede aç</a></div>'}
+ }catch(e){$("readerBody").classList.remove("epub-mode");$("readerBody").innerHTML='<div class="readerstatus">Kitap açılamadı.<br><small>'+escapeHtml((e&&e.name?e.name+": ":"")+(e&&e.message?e.message:String(e)))+'</small><br><br><button class="softbtn" onclick="document.getElementById(\'closeReader\').click()">Kütüphaneye dön</button></div>'}
 }
 $("closeReader").addEventListener("click",()=>{$("reader").classList.remove("open");if(epubRendition){try{epubRendition.destroy()}catch(_){}epubRendition=null;epubBook=null;}$("readerBody").classList.remove("epub-mode");pdfDoc=null;currentBook=null;save();render()});
 $("prevPage").addEventListener("click",()=>{if(epubRendition){epubRendition.prev();return}if(currentPage>1){currentPage--;renderPage()}});
