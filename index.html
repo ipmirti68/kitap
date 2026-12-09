@@ -76,7 +76,7 @@ body.light .hero{background:radial-gradient(ellipse at 80% 20%,#d9b66b66,transpa
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
-<script>if(!window.ePub){document.write('<script src="https://unpkg.com/epubjs@0.3.93/dist/epub.min.js"><\\/script>')}</script>
+
 <script>
 (() => {
 "use strict";
@@ -217,6 +217,7 @@ async function renderPage(){
   setPageUI();state.progress[currentBook.id]={page:currentPage,total:pdfDoc.numPages};save();render();
  }catch(e){$("readerBody").innerHTML='<div class="readerstatus">Sayfa gösterilemedi: '+escapeHtml(e.message)+'</div>'}
 }
+function ensureEpub(){if(window.ePub)return Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://unpkg.com/epubjs@0.3.93/dist/epub.min.js";script.onload=()=>window.ePub?resolve():reject(new Error("EPUB kitaplık dosyası yüklenemedi."));script.onerror=()=>reject(new Error("EPUB okuyucu CDN bağlantısı başarısız."));document.head.appendChild(script);});}
 async function openBook(id){
  const b=books.find(x=>x.id===id);if(!b)return;
  currentBook=b;currentPage=Math.max(1,(state.progress[id]?.page||1));scale=0;pdfDoc=null;epubBook=null;epubRendition=null;
@@ -224,6 +225,7 @@ async function openBook(id){
  state.recent=[id,...state.recent.filter(x=>x!==id)].slice(0,30);save();render();
  try{
   if(b.ext==="epub"){
+   await ensureEpub();
    if(!window.ePub)throw new Error("EPUB okuyucu yüklenemedi. İnternet bağlantısını kontrol edin.");
    $("readerBody").classList.add("epub-mode");
    $("readerBody").innerHTML='<div id="epub-reader"></div>';
