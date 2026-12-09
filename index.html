@@ -226,7 +226,33 @@ async function renderPage(){
   setPageUI();state.progress[currentBook.id]={page:currentPage,total:pdfDoc.numPages};save();render();
  }catch(e){$("readerBody").innerHTML='<div class="readerstatus">Sayfa gösterilemedi: '+escapeHtml(e.message)+'</div>'}
 }
-function ensureEpub(){if(window.ePub)return Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://unpkg.com/epubjs@0.3.93/dist/epub.min.js";script.onload=()=>window.ePub?resolve():reject(new Error("EPUB kitaplık dosyası yüklenemedi."));script.onerror=()=>reject(new Error("EPUB okuyucu CDN bağlantısı başarısız."));document.head.appendChild(script);});}
+function loadScriptFrom(urls,check,label){
+ return new Promise((resolve,reject)=>{
+  let index=0;
+  const next=()=>{
+   if(check())return resolve();
+   if(index>=urls.length)return reject(new Error(label+" yüklenemedi. İnternet/CDN bağlantısını kontrol edin."));
+   const script=document.createElement("script");
+   script.src=urls[index++];
+   script.async=true;
+   script.onload=()=>check()?resolve():next();
+   script.onerror=()=>next();
+   document.head.appendChild(script);
+  };
+  next();
+ });
+}
+async function ensureEpub(){
+ // epub.js EPUB arşivlerini açmak için JSZip kütüphanesine ihtiyaç duyar.
+ await loadScriptFrom([
+  "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+  "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+ ],()=>!!window.JSZip,"EPUB arşiv çözücüsü (JSZip)");
+ await loadScriptFrom([
+  "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js",
+  "https://unpkg.com/epubjs@0.3.93/dist/epub.min.js"
+ ],()=>!!window.ePub,"EPUB okuyucu");
+}
 async function openBook(id){
  const b=books.find(x=>x.id===id);if(!b)return;
  currentBook=b;currentPage=Math.max(1,(state.progress[id]?.page||1));scale=0;pdfDoc=null;epubBook=null;epubRendition=null;
