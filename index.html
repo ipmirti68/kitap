@@ -123,7 +123,7 @@ function normalize(path){
  if(ext!=="pdf" && ext!=="epub") return null;
  const parsed=titleAuthor(file);
  // Dosya adının sonundaki 5+ haneli katalog numarasını kitap adından ayır.
- const title=parsed.title.replace(/\\s+\\d{5,}$/,"").trim()||parsed.title;
+ const title=parsed.title.replace(/\s+\d{5,}$/,"").trim()||parsed.title;
  const author=parsed.author;
  return {id:path,title,author,file,ext,url:RAW_BASE+path.split("/").map(encodeURIComponent).join("/")};
 }
