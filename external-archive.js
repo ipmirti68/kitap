@@ -25,14 +25,14 @@ function duplicate(name,index){
  return false;
 }
 async function load(){
- const grid=document.getElementById("bookGrid"),count=document.getElementById("resultCount");
+ const grid=document.getElementById("bookGrid"),count=document.getElementById("resultCount"),idx=existingIndex();
  grid.innerHTML='<div class="loading"><div class="spinner"></div>Harici arşiv taranıyor, mevcut kitaplar ayıklanıyor...</div>';
  try{
   const [a,b]=await Promise.all([fetch(CSV),fetch(LIBS)]);
   if(!a.ok||!b.ok)throw Error("Arşiv dosyaları alınamadı.");
   const [text,libs]=await Promise.all([a.text(),b.json()]);
   const map=Object.fromEntries(libs.map(x=>["Kütüphane "+x.id,x.url]));
-  const idx=existingIndex(),seen=new Set(),rows=csv(text),fresh=[];
+  const seen=new Set(),rows=csv(text),fresh=[];
   for(const r of rows.slice(1)){
    if(r.length<3)continue;const name=(r[0]||"").trim(),lib=(r[2]||"").trim();
    if(!/\.pdf$/i.test(name))continue;
