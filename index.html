@@ -121,7 +121,10 @@ function titleAuthor(filename){
 function normalize(path){
  const file=path.split("/").pop(), ext=file.split(".").pop().toLowerCase();
  if(ext!=="pdf" && ext!=="epub") return null;
- const {title,author}=titleAuthor(file);
+ const parsed=titleAuthor(file);
+ // Dosya adının sonundaki 5+ haneli katalog numarasını kitap adından ayır.
+ const title=parsed.title.replace(/\\s+\\d{5,}$/,"").trim()||parsed.title;
+ const author=parsed.author;
  return {id:path,title,author,file,ext,url:RAW_BASE+path.split("/").map(encodeURIComponent).join("/")};
 }
 async function loadBooks(){
@@ -131,7 +134,18 @@ async function loadBooks(){
   if(!res.ok) throw new Error("GitHub kitap listesi alınamadı (HTTP "+res.status+"). Biraz sonra yeniden deneyin.");
   const data=await res.json();
   if(data.truncated) console.warn("GitHub ağaç listesi kesilmiş; dönen dosyalar gösteriliyor.");
-  books=(data.tree||[]).filter(x=>x.type==="blob" && x.path.toLowerCase().startsWith("books/")).map(x=>normalize(x.path)).filter(Boolean);
+  const scanned=(data.tree||[]).filter(x=>x.type==="blob" && x.path.toLowerCase().startsWith("books/")).map(x=>normalize(x.path)).filter(Boolean);
+  // Aynı kitap farklı dosya adları/klasörlerle gelmişse tek kayıt göster.
+  // Eşleşme anahtarı: katalog numarası temizlenmiş kitap adı + yazar.
+  const unique=new Map();
+  for(const book of scanned){
+   const key=cleanMatchText(book.title)+"|"+cleanMatchText(book.author);
+   const previous=unique.get(key);
+   // Aynı kitabın hem EPUB hem PDF kopyası varsa PDF sürümünü tut.
+   if(!previous || (previous.ext==="epub" && book.ext==="pdf"))unique.set(key,book);
+  }
+  books=[...unique.values()];
+  console.info("MIRTI KİTAPLIK: "+scanned.length+" dosya tarandı, "+books.length+" benzersiz kitap gösteriliyor; "+(scanned.length-books.length)+" mükerrer kayıt ayıklandı.");
   books.sort((a,b)=>a.title.localeCompare(b.title,"tr"));
   $("totalCount").textContent=books.length.toLocaleString("tr-TR");
   render();
