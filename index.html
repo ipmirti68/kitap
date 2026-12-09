@@ -287,10 +287,10 @@ function buildReaderDiagnostic(){
   lines.push("Kontrol notu: "+(missing.length?missing.length+" spine kaydında href veya idref eksik.":"Spine kayıtlarında href/idref alanları mevcut."));
  }else{
   lines.push("Durum: Kitap henüz açılamadı veya okuyucu hazır değil.");
-  lines.push("Ekrandaki hata: "+($("readerBody")?.innerText||"").trim().replace(/\\s+/g," ").slice(0,1000));
+  lines.push("Ekrandaki hata: "+($("readerBody")?.innerText||"").trim().replace(/\s+/g," ").slice(0,1000));
  }
  lines.push("---- SON ----");
- return lines.join("\\n");
+ return lines.join("\n");
 }
 $("readerCheckBtn").addEventListener("click",async()=>{
  const report=buildReaderDiagnostic();
